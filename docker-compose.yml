@@ -1,1 +1,53 @@
-# Langfuse v2 self-hosted stack. Populated in Phase 1a.
+# Langfuse v2 self-hosted stack for local observability.
+# Two services: postgres:15 (durable volume) + langfuse/langfuse:2 (UI + API on :3000).
+#
+# Start:  docker compose up -d
+# Stop:   docker compose down       (keeps data)
+# Wipe:   docker compose down -v    (removes the postgres volume — fresh start)
+#
+# After first start: open http://localhost:3000, create an account, create a project,
+# copy the public + secret API keys, and paste them into .env (LANGFUSE_PUBLIC_KEY /
+# LANGFUSE_SECRET_KEY). LANGFUSE_HOST should remain http://localhost:3000.
+
+services:
+  langfuse-db:
+    image: postgres:15
+    container_name: langfuse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse_dev_password
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  langfuse-server:
+    image: langfuse/langfuse:2
+    container_name: langfuse-server
+    restart: unless-stopped
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse_dev_password@langfuse-db:5432/langfuse
+      # NEXTAUTH_SECRET and SALT are required by Langfuse v2 — these are
+      # local-dev values. Regenerate for any non-local deployment with
+      #   openssl rand -base64 32
+      NEXTAUTH_SECRET: "local_dev_nextauth_secret_change_for_prod__local_dev_nextauth"
+      NEXTAUTH_URL: http://localhost:3000
+      SALT: "local_dev_salt_change_for_prod__local_dev_salt_change"
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+      # Allow signup so the user can create the initial account from the UI
+      AUTH_DISABLE_SIGNUP: "false"
+
+volumes:
+  langfuse_postgres_data:
