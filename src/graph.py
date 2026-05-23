@@ -48,19 +48,31 @@ from src.agents.router import classify
 from src.agents.sql_agent import run_sql_agent
 from src.agents.rag_agent import run_rag_agent
 from src.agents.synthesis import run_synthesis
+from src.guardrails.output_safety import sanitize_response
 from src.observability import get_langfuse_callback_handler, observe, trace_url
 from src.state import GraphState
+from src.tools.prompt_defense import detect as detect_injection
 
 
 # ---- Nodes -------------------------------------------------------------
 
 @observe(name="graph.prompt_defense")
 def prompt_defense_node(state: GraphState) -> dict[str, Any]:
-    """Phase 4 will add 2-layer injection defense here. Pass-through stub."""
-    return {
-        "sanitized_query": state.get("user_query", ""),
-        "prompt_injection_flagged": False,
+    """Run the 2-layer injection defense (regex + LLM classifier).
+
+    On flag: set ``prompt_injection_flagged=True`` and append the reason to
+    ``error_log`` so the trace shows exactly what tripped. Routing then sends
+    the request to ``clarify`` (which emits a refusal) instead of the router.
+    """
+    query = state.get("user_query", "")
+    verdict = detect_injection(query)
+    update: dict[str, Any] = {
+        "sanitized_query": query,
+        "prompt_injection_flagged": verdict.flagged,
     }
+    if verdict.flagged:
+        update["error_log"] = [f"prompt_defense flagged: {verdict.reason_summary}"]
+    return update
 
 
 @observe(name="graph.router")
@@ -87,11 +99,30 @@ def rag_agent_node(state: GraphState) -> dict[str, Any]:
 
 @observe(name="graph.synthesis")
 def synthesis_node(state: GraphState) -> dict[str, Any]:
-    out = run_synthesis(
-        state["user_query"],
-        state.get("sql_result", {}),
-        state.get("rag_result", {}),
-    )
+    sql_result = state.get("sql_result", {}) or {}
+    rag_result = state.get("rag_result", {}) or {}
+    citations = rag_result.get("citations", [])
+
+    try:
+        out = run_synthesis(state["user_query"], sql_result, rag_result)
+    except Exception as exc:  # noqa: BLE001
+        out = None
+        err = f"synthesis raised: {exc}"
+    else:
+        err = None if out is not None else "synthesis returned no structured output"
+
+    if out is None:
+        # Fallback: surface both inputs side-by-side rather than fail the query.
+        body = (
+            "**Data:** " + (sql_result.get("summary") or "(no data summary)") + "\n\n"
+            "**Policy:** " + (rag_result.get("answer") or "(no policy answer)")
+        )
+        return {
+            "final_response": body,
+            "citations": citations,
+            "error_log": [err] if err else [],
+        }
+
     body_parts: list[str] = [out.unified_response]
     if out.contradictions:
         body_parts.append("**Contradictions flagged:**")
@@ -99,7 +130,6 @@ def synthesis_node(state: GraphState) -> dict[str, Any]:
     if out.recommended_actions:
         body_parts.append("**Recommended actions:**")
         body_parts.extend(f"- {a}" for a in out.recommended_actions)
-    citations = state.get("rag_result", {}).get("citations", [])
     return {
         "final_response": "\n\n".join(body_parts),
         "citations": citations,
@@ -108,6 +138,15 @@ def synthesis_node(state: GraphState) -> dict[str, Any]:
 
 @observe(name="graph.clarify")
 def clarify_node(state: GraphState) -> dict[str, Any]:
+    if state.get("prompt_injection_flagged"):
+        msg = (
+            "This request was rejected by the safety filter. "
+            "I can only answer legitimate questions about MedSupply Corp's "
+            "operational data (orders, suppliers, inventory) and policy "
+            "documents. Please rephrase your question if it was unintended."
+        )
+        return {"final_response": msg, "citations": []}
+
     intent = state.get("intent")
     if intent == "OFF_TOPIC":
         msg = (
@@ -129,29 +168,44 @@ def clarify_node(state: GraphState) -> dict[str, Any]:
 
 @observe(name="graph.output_safety")
 def output_safety_node(state: GraphState) -> dict[str, Any]:
-    """Populate final_response for non-HYBRID paths. Phase 4 will add PII redaction."""
-    # If a downstream node already set final_response (synthesis, clarify), pass through.
-    if state.get("final_response"):
-        return {}
+    """Populate ``final_response`` (for non-HYBRID paths) and sanitize it.
 
-    intent = state.get("intent")
-    if intent == "SQL":
-        sql = state.get("sql_result", {})
-        if sql.get("error"):
-            return {"final_response": f"Could not answer from the database: {sql['error']}"}
-        return {
-            "final_response": sql.get("summary", "Query completed but no summary available."),
-            "citations": [],
-        }
-    if intent == "RAG":
-        rag = state.get("rag_result", {})
-        if rag.get("error"):
-            return {"final_response": f"Could not answer from policy documents: {rag['error']}"}
-        return {
-            "final_response": rag.get("answer", "(no answer)"),
-            "citations": rag.get("citations", []),
-        }
-    return {"final_response": "(no response produced)"}
+    Two-step:
+      1. Pick the right source for ``final_response`` based on intent (if
+         a previous node hasn't set it).
+      2. Apply ``sanitize_response`` to redact PII + strip any raw SQL that
+         may have leaked into the user-facing text.
+    """
+    update: dict[str, Any] = {}
+
+    final_text = state.get("final_response")
+    citations = state.get("citations") or []
+
+    if not final_text:
+        intent = state.get("intent")
+        if intent == "SQL":
+            sql = state.get("sql_result", {})
+            if sql.get("error"):
+                final_text = f"Could not answer from the database: {sql['error']}"
+            else:
+                final_text = sql.get("summary", "Query completed but no summary available.")
+        elif intent == "RAG":
+            rag = state.get("rag_result", {})
+            if rag.get("error"):
+                final_text = f"Could not answer from policy documents: {rag['error']}"
+            else:
+                final_text = rag.get("answer", "(no answer)")
+                citations = rag.get("citations", [])
+        else:
+            final_text = "(no response produced)"
+
+    safety = sanitize_response(final_text)
+    update["final_response"] = safety.safe_text
+    update["citations"] = citations
+    if safety.pii.any or safety.sql_stripped:
+        breakdown = {**safety.pii.counts, "raw_sql": safety.sql_stripped}
+        update["error_log"] = [f"output_safety scrubbed: {breakdown}"]
+    return update
 
 
 # ---- Routing -----------------------------------------------------------
