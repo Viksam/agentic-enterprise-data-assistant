@@ -38,9 +38,10 @@ Specifics:
 """
 from __future__ import annotations
 
+import time
 import uuid
 from functools import lru_cache
-from typing import Any
+from typing import Any, Iterator
 
 from langgraph.graph import END, START, StateGraph
 
@@ -298,6 +299,39 @@ def run_query(query: str) -> GraphState:
     if trace_id:
         result["trace_id"] = trace_id
     return result
+
+
+def stream_query(query: str) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Stream per-node updates as the graph executes.
+
+    Yields ``(node_name, payload)`` tuples while the graph runs. For each
+    completed node, ``payload`` is the state delta returned by that node plus
+    a synthetic ``_elapsed_s`` key with the time since the previous yield
+    (useful for per-agent latency display in the UI).
+
+    Terminates with a single ``("__done__", final_state)`` tuple containing
+    the merged final state, including ``trace_id`` if Langfuse returned one.
+    """
+    handler = get_langfuse_callback_handler()
+    state: GraphState = {"user_query": query, "error_log": []}
+    config = {"callbacks": [handler], "run_name": "agentic_query"}
+
+    final_state: dict[str, Any] = dict(state)
+    last_tick = time.time()
+    for chunk in _graph().stream(state, config=config, stream_mode="updates"):  # type: ignore[arg-type]
+        for node_name, update in chunk.items():
+            now = time.time()
+            payload = dict(update) if isinstance(update, dict) else {"_value": update}
+            payload["_elapsed_s"] = now - last_tick
+            last_tick = now
+            yield node_name, payload
+            if isinstance(update, dict):
+                final_state.update(update)
+
+    trace_id = getattr(handler, "trace_id", None) or getattr(getattr(handler, "trace", None), "id", None)
+    if trace_id:
+        final_state["trace_id"] = trace_id
+    yield "__done__", final_state
 
 
 def _smoke() -> int:
