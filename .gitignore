@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+wheels/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+*.json
+!data/**/*.json
+!docs/**/*.json
+gcp-key.json
+service-account*.json
+
+# Vector store local persistence
+chroma_db/
+**/.chroma/
+
+# Logs & temp
+*.log
+*.tmp
+tmp/
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sentence-transformers / HuggingFace cache (optional, can be huge)
+.cache/huggingface/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Trace screenshots are kept in docs/traces/ — DO NOT ignore
+# Architecture PDF is kept — DO NOT ignore
