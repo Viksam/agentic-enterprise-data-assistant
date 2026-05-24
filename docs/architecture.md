@@ -1,6 +1,6 @@
 # Architecture — Agentic Enterprise Data Assistant
 
-_MedSupply Corp · Blue Data Consulting GenAI Architect Program · Assignment 3 (Deliverable 1, 15 marks)_
+_Multi-agent RAG + NLQ→SQL · system architecture for MedSupply Corp_
 
 ---
 
@@ -23,21 +23,21 @@ AST-validated; every claim from policy is cited inline as `[DocName, Section]`.
 
 ```mermaid
 flowchart TB
-    user([👤 User])
+    user([User])
     ui[Streamlit UI<br/>chat + sidebar + expanders]
     user <--> ui
 
     subgraph guardrails["Guardrails"]
-        defense[🛡️ Prompt Defense<br/>regex + Gemini Flash classifier]
-        safety[🚦 Output Safety<br/>PII redact + SQL strip]
+        defense[Prompt Defense<br/>regex + Gemini Flash classifier]
+        safety[Output Safety<br/>PII redact + SQL strip]
     end
 
     subgraph orchestration["LangGraph orchestration"]
-        router[🧭 Router<br/>Gemini 2.5 Flash<br/>structured output + confidence gate]
-        sql[🗃️ SQL Agent<br/>Gemini 2.5 Pro]
-        rag[📖 RAG Agent<br/>embed → retrieve → rerank → ground]
-        synth[🧪 Synthesis Agent<br/>Gemini 2.5 Pro structured output]
-        clarify[💬 Clarify]
+        router[Router<br/>Gemini 2.5 Flash<br/>structured output + confidence gate]
+        sql[SQL Agent<br/>Gemini 2.5 Pro]
+        rag[RAG Agent<br/>embed → retrieve → rerank → ground]
+        synth[Synthesis Agent<br/>Gemini 2.5 Pro structured output]
+        clarify[Clarify]
     end
 
     subgraph stores["Data stores"]
@@ -95,9 +95,9 @@ flowchart TB
 
 - **LangGraph** as the orchestrator — typed state, parallel branches, conditional edges.
 - **Two-tier model strategy**: Gemini 2.5 Flash for fast classification (router + injection detection), Gemini 2.5 Pro for the heavy reasoning (SQL gen, RAG grounding, synthesis).
-- **Local ChromaDB** for the vector store, not AlloyDB / Vector Search — the corpus is tiny (~100 chunks) and the assignment is graded by cloning the repo; minimizing external dependencies is the right tradeoff at this scale.
+- **Local ChromaDB** for the vector store, not AlloyDB / Vector Search — the corpus is tiny (~100 chunks) and the repo is meant to be cloned and reproduced quickly; minimizing external dependencies is the right tradeoff at this scale.
 - **sqlglot AST** validation before BigQuery sees the query — defense in depth on top of READ-only IAM.
-- **Langfuse v2 self-hosted** for traces — no SaaS account needed by graders, one `docker compose up` brings it online.
+- **Langfuse v2 self-hosted** for traces — no SaaS account needed for reproduction, one `docker compose up` brings it online.
 
 ---
 
@@ -133,7 +133,7 @@ sequenceDiagram
     F-->>SA: "8 suppliers, top: ChinaMed Express (5 cancelled)…"
     SA-->>G: SQLResult{rows, summary}
     G->>S: sanitize(final_response)
-    S-->>U: response + 📊Data + 🔍Trace
+    S-->>U: response + Data + Trace
 ```
 
 ### 3.2 RAG-only path
@@ -168,7 +168,7 @@ sequenceDiagram
     P-->>RA: answer + inline citations
     RA-->>G: RAGResult{chunks, answer, citations}
     G->>S: sanitize(answer)
-    S-->>U: response + 📚Sources + 🔍Trace
+    S-->>U: response + Sources + Trace
 ```
 
 ### 3.3 HYBRID path (parallel fan-out + join)
@@ -203,7 +203,7 @@ sequenceDiagram
     G->>SY: run_synthesis(query, sql_result, rag_result)
     SY-->>G: SynthesisOutput{unified, contradictions[], actions[]}
     G->>S: sanitize(unified + contradictions + actions)
-    S-->>U: response + 📊Data + 📚Sources + 🔍Trace
+    S-->>U: response + Data + Sources + Trace
 ```
 
 ---
@@ -216,13 +216,13 @@ sequenceDiagram
 | LLM (routing) | Intent classifier + injection detector | **Gemini 2.5 Flash** (Vertex AI, us-central1) | ~1-2s latency, structured output via JSON schema, cheap enough to run twice per request (router + defense classifier). |
 | LLM (reasoning) | SQL generation, RAG grounding, synthesis | **Gemini 2.5 Pro** (Vertex AI, us-central1) | Strongest reasoning for SQL correctness and policy grounding; `max_output_tokens=2048` accommodates its dynamic thinking budget. |
 | Embeddings | Document + query vectors | **Vertex AI `text-embedding-005`** (768-dim) | Region-pinned in us-central1 for data residency; outperforms `004` on retrieval, well-supported by langchain-google-vertexai. |
-| Structured store | Operational data | **BigQuery** dataset `medsupply_ops_dev` | The assignment's data source; provides serverless analytics, IAM, row-level audit, and `maximum_bytes_billed` for cost ceilings. Dataset suffixed `_dev` so the pre-seeded program dataset is left untouched. |
-| Vector store | Policy chunk index | **ChromaDB** persistent at `./chroma_db/` | Corpus is small (~100 chunks); local persistence simplifies grader reproducibility. AlloyDB / Vector Search would add network deps with no measurable benefit at this scale; design notes how to migrate (see §6). |
+| Structured store | Operational data | **BigQuery** dataset `medsupply_ops_dev` | The structured data source; provides serverless analytics, IAM, row-level audit, and `maximum_bytes_billed` for cost ceilings. Dataset suffixed `_dev` so any pre-existing dataset in the project is left untouched. |
+| Vector store | Policy chunk index | **ChromaDB** persistent at `./chroma_db/` | Corpus is small (~100 chunks); local persistence simplifies reproducibility for anyone cloning the repo. AlloyDB / Vector Search would add network deps with no measurable benefit at this scale; design notes how to migrate (see §6). |
 | Reranker | RAG quality | **`cross-encoder/ms-marco-MiniLM-L-6-v2`** (sentence-transformers) | ~90 MB CPU model; doubles retrieval precision over pure cosine at negligible latency (~50ms for 10 pairs). Caches in `~/.cache/huggingface/` after first run. |
 | SQL guardrails | AST validation | **sqlglot 25** | Walks the parsed AST: rejects DML/DDL/utility (`Insert`/`Update`/`Delete`/`Merge`/`Drop`/`Create`/`Alter`/`TruncateTable`/`Command`), enforces a `{orders, suppliers, inventory_snapshots}` allow-list, injects `LIMIT 500` when missing. |
 | Prompt defense | 2-layer injection filter | Regex (19 patterns) + Gemini 2.5 Flash classifier | Layer 1 is deterministic and free; Layer 2 catches paraphrased attacks. OR-combined; both reasons logged to the trace. |
 | PII redaction | Output filter | Regex (SSN, US+E.164 phone, email) | Applied to `final_response` only; raw SQL/chunks kept in state for the "show internals" debug panel. |
-| Observability | Tracing | **Langfuse v2** self-hosted via docker-compose (`langfuse/langfuse:2` + `postgres:15`) | One `docker compose up` brings UI + DB online; `@observe` decorator on every node + graph-level `CallbackHandler` give one trace per query with per-agent child spans. Graders don't need a SaaS account. v2 was chosen over v3 because v3 requires Clickhouse + Redis. |
+| Observability | Tracing | **Langfuse v2** self-hosted via docker-compose (`langfuse/langfuse:2` + `postgres:15`) | One `docker compose up` brings UI + DB online; `@observe` decorator on every node + graph-level `CallbackHandler` give one trace per query with per-agent child spans. No SaaS account needed for local reproduction. v2 was chosen over v3 because v3 requires Clickhouse + Redis. |
 | UI | Chat front-end | **Streamlit 1.40** | Native `st.chat_input` + `st.status` (per-agent live progress); single-process, single-file app; no JS toolchain. |
 | Runtime | Dependency mgmt | **uv** + Python 3.11 + lockfile-pinned deps | Reproducible installs (`uv sync` always restores the same tree); single command kicks off the venv. |
 
@@ -314,7 +314,7 @@ Targets for a small-team production deployment (10-50 internal users):
 - Langfuse trace ingestion failures > 1% in 5 minutes → page on-call (observability blind spot)
 - Adversarial harness fails in CI → block deploy
 
-**Future enhancements** (not in scope for this assignment):
+**Future enhancements** (not in scope for this build):
 - Migrate ChromaDB → AlloyDB AI / Vertex Vector Search if corpus exceeds ~5,000 chunks or multi-region access is required.
 - Promote Langfuse v2 → v3 (Clickhouse-backed) for higher-volume trace querying.
 - Add an evaluation harness (LangSmith-style) on top of the existing test runners.

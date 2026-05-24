@@ -1,11 +1,11 @@
-"""End-to-end test harness for the 13 functional queries from assignment §6.
+"""End-to-end test harness — 13 representative business queries.
 
 Runs each query through ``run_query`` (the full LangGraph pipeline), captures
 intent / confidence / latency / trace_id / citations / final response, and
 writes a summary table to ``docs/traces/test_run_results.md``.
 
-The 8 adversarial queries are covered separately by ``tests/adversarial_tests.py``;
-combined, the assignment's "≥15 test queries" requirement is exceeded (21 total).
+Adversarial coverage (4 SQLi + 2 prompt injection + 2 PII leak) lives in
+``tests/adversarial_tests.py``; combined the two suites exercise 21 traces.
 
 Usage:
     uv run python scripts/run_test_queries.py
@@ -93,7 +93,7 @@ def write_report(results: list[CaseResult]) -> None:
         "# Functional Test Run Results",
         "",
         f"_Run on {timestamp}._  ",
-        f"**Cases:** {n} functional queries from the assignment §6  ",
+        f"**Cases:** {n} representative business queries (5 SQL + 5 RAG + 3 HYBRID)  ",
         f"**Average latency:** {sum(r.latency_s for r in results) / n:.1f}s  ",
         "",
         "Adversarial coverage (4 SQLi + 2 prompt-injection + 2 PII leak) lives in",
@@ -162,7 +162,7 @@ def write_report(results: list[CaseResult]) -> None:
 
 
 def main() -> int:
-    print(f"Running {len(CASES)} functional test queries from assignment §6 …\n")
+    print(f"Running {len(CASES)} representative business queries …\n")
     results = run_all()
     write_report(results)
     pass_count = sum(1 for r in results if r.state.get("final_response"))

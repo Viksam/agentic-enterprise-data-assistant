@@ -1,7 +1,7 @@
 # Langfuse trace screenshots — capture guide
 
-The assignment requires 2-3 trace screenshots (Deliverable 4 — Observability,
-8 marks). Save them as PNG files in this directory.
+Recommended trace screenshots for the README / docs. Save them as PNG files
+in this directory.
 
 After running `uv run python scripts/run_test_queries.py` and
 `uv run python tests/adversarial_tests.py`, your Langfuse instance has

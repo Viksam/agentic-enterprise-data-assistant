@@ -2,7 +2,7 @@
 
 Sidebar:  RAG top-K, SQL row limit, synthesis model, show-internals toggle, sample-queries dropdown.
 Main:     Title + chat history (st.session_state.messages) + chat_input.
-Per-msg:  Intent badge, NL answer, 📊 Data, 📚 Sources, 🔍 Trace, internals.
+Per-msg:  Intent badge, NL answer, Data, Sources, Trace, internals.
 
 Run with:
     uv run streamlit run app/streamlit_app.py
@@ -51,13 +51,13 @@ INTENT_BADGE_COLOR = {
 }
 
 NODE_DISPLAY = {
-    "prompt_defense": "🛡️ Prompt defense",
-    "router": "🧭 Router (Gemini 2.5 Flash)",
-    "sql_agent": "🗃️ SQL agent (BigQuery)",
-    "rag_agent": "📖 RAG agent (Chroma + cross-encoder)",
-    "synthesis": "🧪 Synthesis agent",
-    "clarify": "💬 Clarify",
-    "output_safety": "🚦 Output safety",
+    "prompt_defense": "Prompt defense",
+    "router": "Router (Gemini 2.5 Flash)",
+    "sql_agent": "SQL agent (BigQuery)",
+    "rag_agent": "RAG agent (Chroma + cross-encoder)",
+    "synthesis": "Synthesis agent",
+    "clarify": "Clarify",
+    "output_safety": "Output safety",
 }
 
 
@@ -65,7 +65,6 @@ NODE_DISPLAY = {
 
 st.set_page_config(
     page_title="MedSupply Data Assistant",
-    page_icon="🏥",
     layout="wide",
 )
 
@@ -78,7 +77,7 @@ if "pending_query" not in st.session_state:
 # ---- Sidebar ------------------------------------------------------------
 
 with st.sidebar:
-    st.title("⚙️ Settings")
+    st.title("Settings")
     st.caption("MedSupply Corp — Enterprise Data Assistant")
 
     st.session_state["top_k"] = st.slider("RAG Top-K (after rerank)", 1, 10, 5)
@@ -112,7 +111,7 @@ with st.sidebar:
 
 # ---- Header -------------------------------------------------------------
 
-st.title("🏥 MedSupply Enterprise Data Assistant")
+st.title("MedSupply Enterprise Data Assistant")
 st.caption(
     "Multi-agent RAG + NLQ→SQL. Ask about orders, suppliers, inventory "
     "(BigQuery) or policy / SOP docs (FDA, cold-chain, recall, procurement, "
@@ -147,26 +146,26 @@ def _render_assistant(state: dict[str, Any], node_timings: dict[str, float], sho
         st.markdown(_intent_badge(intent, confidence), unsafe_allow_html=True)
     st.markdown(body)
 
-    # 📊 Data expander
+    # Data expander
     if sql_result and sql_result.get("rows"):
-        with st.expander(f"📊 Data ({sql_result.get('row_count', 0)} rows)"):
+        with st.expander(f"Data ({sql_result.get('row_count', 0)} rows)"):
             df = pd.DataFrame(sql_result["rows"])
             st.dataframe(df, use_container_width=True, hide_index=True)
     elif sql_result and sql_result.get("error"):
-        with st.expander("📊 Data (error)"):
+        with st.expander("Data (error)"):
             st.warning(sql_result["error"])
 
-    # 📚 Sources expander
+    # Sources expander
     if citations:
-        with st.expander(f"📚 Sources ({len(citations)})"):
+        with st.expander(f"Sources ({len(citations)})"):
             for c in citations:
                 st.markdown(
                     f"**{c.get('doc_name', '?')}** — _{c.get('section', '?')}_"
                 )
 
-    # 🔍 Trace expander
+    # Trace expander
     if trace_id or node_timings:
-        with st.expander("🔍 Trace"):
+        with st.expander("Trace"):
             if trace_id:
                 st.markdown(f"**Langfuse trace:** [{trace_id}]({trace_url(trace_id)})")
             if node_timings:
@@ -181,7 +180,7 @@ def _render_assistant(state: dict[str, Any], node_timings: dict[str, float], sho
 
     # Internals
     if show_internals:
-        with st.expander("🔧 Internals (raw SQL, raw chunks, error_log)"):
+        with st.expander("Internals (raw SQL, raw chunks, error_log)"):
             if sql_result.get("sql"):
                 st.markdown("**Validated SQL:**")
                 st.code(sql_result["sql"], language="sql")
@@ -241,11 +240,11 @@ if user_input:
                 node_timings[node_name] = elapsed
                 label = NODE_DISPLAY.get(node_name, node_name)
                 status.update(label=f"{label} done in {elapsed:.1f}s", state="running")
-                status.write(f"✓ {label}  ({elapsed:.1f}s)")
+                status.write(f"- {label}  ({elapsed:.1f}s)")
             status.update(label="Done", state="complete", expanded=False)
         except Exception as exc:  # noqa: BLE001
             status.update(label=f"Error: {exc}", state="error", expanded=True)
-            final_state = {"final_response": f"⚠️ The graph raised an exception: `{exc}`"}
+            final_state = {"final_response": f"The graph raised an exception: `{exc}`"}
 
         _render_assistant(
             final_state, node_timings, st.session_state.get("show_internals", False)

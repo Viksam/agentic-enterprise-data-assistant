@@ -1,7 +1,8 @@
 """Idempotent BigQuery seed.
 
 Creates the dataset `medsupply_ops_dev` in `us-central1` and loads the three
-provided CSVs into typed tables matching the assignment spec (section 2A) exactly:
+provided CSVs into typed tables matching the documented schema for the
+orders / suppliers / inventory_snapshots tables:
 
     - orders               (500 rows)
     - suppliers            (20 rows)
@@ -147,11 +148,11 @@ def main() -> int:
         (t, counts[t], expected[t]) for t in expected if counts[t] != expected[t]
     ]
     if mismatches:
-        print("\nWARNING: row counts do not match assignment spec:", file=sys.stderr)
+        print("\nWARNING: row counts do not match expected counts:", file=sys.stderr)
         for t, got, want in mismatches:
             print(f"  {t}: got {got}, expected {want}", file=sys.stderr)
         return 2
-    print("Row counts match assignment spec.")
+    print("Row counts match expected counts.")
     return 0
 
 

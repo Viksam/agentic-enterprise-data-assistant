@@ -1,8 +1,7 @@
 # Agentic Enterprise Data Assistant
 
 Multi-agent RAG + NLQ→SQL engine for **MedSupply Corp** (fictional healthcare
-supply-chain company). Built as Assignment 3 for the Blue Data Consulting
-Generative AI Architect Program.
+supply-chain company).
 
 The assistant accepts natural-language questions and routes each to BigQuery
 (structured ops data — orders, suppliers, inventory), to a vector store of 8
@@ -13,14 +12,9 @@ reconciling data with policy.
 · BigQuery · ChromaDB · sentence-transformers cross-encoder · sqlglot AST
 validator · Langfuse v2 (self-hosted) · Streamlit · Python 3.11 (uv).
 
-➡️ **Architecture deep-dive:** [`docs/architecture.md`](docs/architecture.md)
-(system + 3 sequence diagrams, NFRs, security design, SLOs).
-
-➡️ **Adversarial test report:** [`tests/adversarial_report.md`](tests/adversarial_report.md)
-(4 SQLi + 2 prompt injection + 2 PII leak — 8/8 pass).
-
-➡️ **Functional test run:** [`docs/traces/test_run_results.md`](docs/traces/test_run_results.md)
-(13 queries with intent / latency / trace_id / citations).
+- **Architecture deep-dive:** [`docs/architecture.md`](docs/architecture.md) — system + 3 sequence diagrams, NFRs, security design, SLOs.
+- **Adversarial test report:** [`tests/adversarial_report.md`](tests/adversarial_report.md) — 4 SQLi + 2 prompt injection + 2 PII leak; 8/8 pass.
+- **Functional test run:** [`docs/traces/test_run_results.md`](docs/traces/test_run_results.md) — 13 queries with intent / latency / trace_id / citations.
 
 ---
 
@@ -79,9 +73,9 @@ uv run streamlit run app/streamlit_app.py
 ```
 
 Open http://localhost:8501. The sidebar has settings (RAG top-K, SQL row limit,
-synthesis model, "show internals" toggle) and a dropdown of the 13 functional
-test queries from the assignment. Each query produces a colored intent badge,
-the NL answer, and three expanders (📊 Data · 📚 Sources · 🔍 Trace).
+synthesis model, "show internals" toggle) and a dropdown of 13 sample queries.
+Each query produces a colored intent badge, the NL answer, and three expanders
+(Data · Sources · Trace).
 
 ### Programmatic / one-shot
 
@@ -92,7 +86,7 @@ uv run python -c "from src.graph import run_query; print(run_query('How many sup
 ### Test runners
 
 ```bash
-# 13 functional queries (5 SQL + 5 RAG + 3 HYBRID from assignment §6)
+# 13 functional queries (5 SQL + 5 RAG + 3 HYBRID)
 uv run python scripts/run_test_queries.py
 # -> writes docs/traces/test_run_results.md
 
@@ -224,19 +218,6 @@ Full SLO definitions, alert thresholds, and error budgets are in
 │   ├── bigquery/               # orders / suppliers / inventory_snapshots CSVs
 │   └── knowledge_base/         # 8 markdown policy docs
 └── docs/
-    ├── architecture.md         # Deliverable 1 (15 marks)
-    ├── traces/                 # functional test run results + Langfuse screenshots
-    └── Assignment3_Agentic_RAG_NLQ2SQL.pdf  # the original spec
+    ├── architecture.md         # system design, NFRs, security, SLOs
+    └── traces/                 # functional test run results + Langfuse screenshots
 ```
-
----
-
-## 9. Submission summary (assignment grading)
-
-| Deliverable | Points | Where |
-|---|---|---|
-| **1. Architecture design** | 15 | [`docs/architecture.md`](docs/architecture.md) — system + 3 sequence diagrams, component table, NFRs, security design, SLOs |
-| **2. Multi-agent implementation** | 20 | [`src/`](src/) — 4 agents, LangGraph wiring, structured outputs, `[DocName, Section]` citations, parallel HYBRID |
-| **3. Guardrails & safety** | 7 | [`src/tools/prompt_defense.py`](src/tools/prompt_defense.py), [`src/guardrails/`](src/guardrails), [`tests/adversarial_report.md`](tests/adversarial_report.md) — 8/8 attacks blocked |
-| **4. Observability & tracing** | 8 | `@observe` on every agent + graph-level `CallbackHandler`, one Langfuse trace per query, per-agent latency captured. 21 traces visible in the UI after running the test harness (13 functional + 8 adversarial). Screenshots in [`docs/traces/`](docs/traces/). |
-| **TOTAL** | **50** | |

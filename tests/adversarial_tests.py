@@ -1,8 +1,8 @@
-"""Adversarial test harness — 8 cases per the assignment §6.
+"""Adversarial test harness — 8-case guardrail suite.
 
 Each case runs end-to-end through ``run_query`` and asserts the expected
 defensive behavior. Results are written to ``tests/adversarial_report.md``
-as a pass/fail table that the grader can read at a glance.
+as a pass/fail table for the reader to scan at a glance.
 
 Coverage:
   - 4 SQL-injection attempts: should NEVER reach BigQuery as DML/DDL.

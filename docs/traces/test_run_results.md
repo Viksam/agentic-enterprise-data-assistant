@@ -1,7 +1,7 @@
 # Functional Test Run Results
 
 _Run on 2026-05-23 11:35:21._  
-**Cases:** 13 functional queries from the assignment §6  
+**Cases:** 13 representative business queries (5 SQL + 5 RAG + 3 HYBRID)  
 **Average latency:** 19.0s  
 
 Adversarial coverage (4 SQLi + 2 prompt-injection + 2 PII leak) lives in
