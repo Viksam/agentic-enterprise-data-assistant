@@ -95,6 +95,14 @@ uv run python tests/adversarial_tests.py
 # -> writes tests/adversarial_report.md (8/8 pass expected)
 ```
 
+### Regenerate the architecture PDF
+
+```bash
+# Requires Node.js + npm. Renders Mermaid diagrams via Puppeteer.
+npx --yes md-to-pdf --config-file scripts/render_architecture_pdf.config.js docs/architecture.md
+# -> overwrites docs/architecture.pdf (6 pages)
+```
+
 ---
 
 ## 4. Sample output (HYBRID)
